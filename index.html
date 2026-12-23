@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FocusFlow</title>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MyFocusly</title>
 <meta name="description" content="Temporizador Pomodoro con historial, rachas, tareas y estadísticas.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='%236a4cf5' stroke-width='5'/></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap" rel="stylesheet">
@@ -23,6 +23,21 @@ button{cursor:pointer}button.on{background:var(--ac);border-color:var(--ac);colo
 .toast{position:fixed;right:16px;bottom:80px;background:var(--ac);color:var(--on,#fff);padding:16px 22px;border-radius:14px;animation:pop .5s;z-index:3}@keyframes pop{from{transform:scale(.6);opacity:0}}
 @media(max-width:760px){nav{inset:auto 0 0;width:auto;flex-direction:row;overflow-x:auto;padding:8px;border-top:1px solid var(--ln)}nav b{display:none}nav button{font-size:12px}main{margin:0;padding:16px 16px 90px}}
 @media(prefers-reduced-motion){*{animation:none!important;transition:none!important}}
+/* ── Rediseño tipo app ── */
+body{min-height:100vh;background:radial-gradient(80% 45% at 50% 0,color-mix(in srgb,var(--ac) 16%,transparent),transparent) fixed,var(--bg)}
+main{margin:0 auto;padding:24px 16px calc(110px + env(safe-area-inset-bottom));max-width:860px}
+h1{text-align:center;font-size:20px;font-weight:600}
+nav{inset:auto 0 calc(12px + env(safe-area-inset-bottom));margin:auto;width:min(720px,calc(100% - 16px));flex-direction:row;justify-content:space-between;gap:2px;padding:6px;border:1px solid var(--ln);border-radius:24px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(16px);box-shadow:0 12px 36px #0004}
+nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:18px;font-size:10px;text-align:center}
+nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+nav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c{border:0;border-radius:24px;padding:20px;box-shadow:0 4px 24px #0000001a}
+button,input,select{border-radius:999px;transition:transform .15s,background .25s,color .25s}button:active{transform:scale(.94)}
+.hero{padding:24px 16px;text-align:center}.hero .dial{width:min(400px,100%)}.hero .dial circle{stroke-width:8px}
+.seg{display:flex;background:var(--bg);border-radius:999px;padding:4px;margin-bottom:20px}.seg button{flex:1;border:0;background:none;font-size:12px;padding:8px 4px}.seg button.on{background:var(--ac)}
+.main-btn{min-width:180px;padding:16px 32px;font-size:18px;font-weight:600;box-shadow:0 8px 24px color-mix(in srgb,var(--ac) 45%,transparent)}
+.view{animation:in .35s ease}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:600px){nav{padding:4px}nav button span{display:none}nav button.on{flex:2.2}nav button.on span{display:block;font-size:9px}nav button{justify-content:center;min-height:52px}}
 </style></head><body><div id="root"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -97,16 +112,16 @@ const Goal=({l,v,max})=>html`<div className="c"><div className="row"><span>${T(l
 const Chart=({title,data})=>{const m=Math.max(...data.map(x=>x[1]),1);return html`<div className="c"><h2>${T(title)}</h2><div className="ch">${data.map(([l,v],i)=>html`<div key=${i} title=${l+': '+v} style=${{height:v/m*100+'%'}}/>`)}</div><div className="row mu"><small>${data[0][0]}</small><small>${T('máx.')} ${m}</small><small>${data.at(-1)[0]}</small></div></div>`};
 
 function Timer({d,set,now,start}){
- const tm=d.timer,total=tm?tm.total:d.cfg[LEN[d.mode]]*60000,ms=tm?left(tm,now):total,s=Math.ceil(ms/1000);
+ const tm=d.timer,total=tm?tm.total:d.cfg[LEN[d.mode]]*60000,ms=tm?left(tm,now):total,s=Math.floor(ms/1000);
  const change=mode=>set(x=>({...finish(x,false,Date.now()),mode}));
- return html`<div className="c">
- <div className="r">${Object.keys(NAME).map(m=>html`<button key=${m} className=${d.mode===m?'on':''} onClick=${()=>m!==d.mode&&change(m)}>${T(NAME[m])}</button>`)}</div>
+ return html`<div className="c hero">
+ <div className="seg">${Object.keys(NAME).map(m=>html`<button key=${m} className=${d.mode===m?'on':''} onClick=${()=>m!==d.mode&&change(m)}>${T(NAME[m])}</button>`)}</div>
  <svg className="dial" viewBox="0 0 200 200" role="timer"><circle cx="100" cy="100" r="90" fill="none" stroke="var(--ln)" strokeWidth="5"/>
  <circle cx="100" cy="100" r="90" fill="none" stroke="var(--ac)" strokeWidth="5" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset=${100*ms/total} transform="rotate(-90 100 100)"/>
  <text x="100" y="112" textAnchor="middle" fontSize="42">${p(Math.floor(s/60))+':'+p(s%60)}</text></svg>
  <div className="r">${[0,1,2,3].map(i=>html`<span key=${i} style=${{color:i<d.cycle%4?'var(--ac)':'var(--ln)'}}>●</span>`)}</div>
  <div className="r"><select aria-label=${T('Tarea')} disabled=${!!tm} value=${d.taskId} onChange=${e=>set(x=>({...x,taskId:e.target.value}))}><option value="">${T('Tareas')}</option>${d.tasks.filter(t=>!t.done).map(t=>html`<option key=${t.id} value=${t.id}>${t.title}</option>`)}</select></div>
- <div className="r"><button className="on" onClick=${start}>${T(!tm?'Iniciar':tm.endAt?'Pausar':'Reanudar')}</button><button disabled=${!tm} onClick=${()=>change(d.mode)}>${T('Reiniciar')}</button></div></div>`;
+ <div className="r"><button className="on main-btn" onClick=${start}>${T(!tm?'Iniciar':tm.endAt?'Pausar':'Reanudar')}</button><button disabled=${!tm} onClick=${()=>change(d.mode)}>${T('Reiniciar')}</button></div></div>`;
 }
 
 function History({d,set,now}){
@@ -114,7 +129,7 @@ function History({d,set,now}){
  const list=d.sessions.filter(s=>{const k=day(s.end);return f==='all'||(f==='day'?k===date:f==='month'?k.slice(0,7)===date.slice(0,7):day(monday(k+'T12:00'))===day(monday(date+'T12:00')))}).sort((a,b)=>b.end-a.end);
  const csv=()=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
   const rows=[['Fecha','Inicio','Fin','Minutos','Pomodoro','Tarea','Estado'].map(T),...list.map(s=>[day(s.end),hm(s.start),hm(s.end),(s.secs/60).toFixed(1),s.num,s.task==='Sin tarea'?T(s.task):s.task,T(s.ok?'completada':'interrumpida')])];
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='focusflow.csv';a.click()};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='myfocusly.csv';a.click()};
  return html`<div className="r">${[['day','Día'],['week','Semana'],['month','Mes'],['all','Todo']].map(([k,l])=>html`<button key=${k} className=${f===k?'on':''} onClick=${()=>setF(k)}>${T(l)}</button>`)}<input type="date" value=${date} onChange=${e=>e.target.value&&setDate(e.target.value)}/><button disabled=${!list.length} onClick=${csv}>${T('Exportar CSV')}</button></div>
  ${!list.length&&html`<div className="c mu">${T('No hay sesiones en este periodo. Inicia un Pomodoro para registrar la primera.')}</div>`}
  ${[...new Set(list.map(s=>day(s.end)))].map(k=>html`<div className="c" key=${k}><h2>${new Date(k+'T12:00').toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h2>${list.filter(s=>day(s.end)===k).map(s=>html`<div className="row" key=${s.id}><span>#${s.num} ${s.task==='Sin tarea'?T(s.task):s.task}<br/><small className="mu">${hm(s.start)} - ${hm(s.end)}, ${Math.round(s.secs/60*10)/10} min, ${T(s.ok?'completada':'interrumpida')}</small></span></div>`)}</div>`)}`;
@@ -151,22 +166,24 @@ function Settings({d,set}){
  <label className="row">${T('Notificaciones')}<input type="checkbox" checked=${c.notify} onChange=${e=>notify(e.target.checked)}/></label>
  <div className="row">${T('Probar sonido')}<button onClick=${beep}>${T('Reproducir')}</button></div>
  <label className="row">${T('Idioma')}<select value=${c.lang} onChange=${e=>put({lang:e.target.value})}>${Object.entries(LANGS).map(([k,v])=>html`<option key=${k} value=${k}>${v}</option>`)}</select></label>
- <div className="row">${T('Color principal')}<span className="r">${['','#2563eb','#0d9488','#e11d48','#ea580c','#eab308'].map(x=>html`<button key=${x} aria-label=${x||'FocusFlow'} aria-pressed=${c.accent===x} onClick=${()=>put({accent:x})} style=${{width:30,height:30,padding:0,borderRadius:'50%',background:x||'#6a4cf5',outline:c.accent===x?'2px solid var(--tx)':undefined}}/>`)}</span></div></div>`;
+ <div className="row">${T('Color principal')}<span className="r">${['','#2563eb','#0d9488','#e11d48','#ea580c','#eab308'].map(x=>html`<button key=${x} aria-label=${x||'MyFocusly'} aria-pressed=${c.accent===x} onClick=${()=>put({accent:x})} style=${{width:30,height:30,padding:0,borderRadius:'50%',background:x||'#6a4cf5',outline:c.accent===x?'2px solid var(--tx)':undefined}}/>`)}</span></div></div>`;
 }
 
+const ICONS=['M3 11l9-8 9 8v10h-6v-6H9v6H3z','M12 8v5l3 2M9 2h6M12 21a8 8 0 100-16 8 8 0 000 16','M9 6h11M9 12h11M9 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2','M4 20V11M10 20V4M16 20v-7M22 20H2','M3 12a9 9 0 103-7L3 8M3 3v5h5M12 7v5l4 2','M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4','M20 14A8 8 0 1110 4a7 7 0 0010 10'];
+const Icon=({i})=>html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d=${ICONS[i]}/></svg>`;
 const PAGES=['Dashboard','Temporizador','Tareas','Estadísticas','Historial','Configuración'];
 const QUOTES=['Un bloque cada vez.','Empezar es la parte difícil. Ya casi está.','La constancia gana a la intensidad.','Hoy también cuenta.','Protege tu atención.'];
 function App(){
  const [d,set]=useS(()=>{const s=store.load();return s?{...INIT,...s,cfg:{...INIT.cfg,...s.cfg}}:INIT});
  const [page,setPage]=useS('Dashboard'),[now,setNow]=useS(Date.now()),[toast,setToast]=useS(''),[fail,setFail]=useS(false);
- useE(()=>{let w,i;const tick=()=>setNow(Date.now());try{w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'])));w.onmessage=tick}catch{i=setInterval(tick,500)}
+ useE(()=>{let w,i;const tick=()=>setNow(Date.now());try{w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)'])));w.onmessage=tick}catch{i=setInterval(tick,200)}
   const sync=e=>{if(e.key===KEY){const s=store.load();s&&set(s)}};addEventListener('storage',sync);return()=>{w?.terminate();clearInterval(i);removeEventListener('storage',sync)}},[]);
  useE(()=>{setFail(!store.save(d))},[d]);
  useE(()=>{document.documentElement.dataset.theme=d.cfg.theme},[d.cfg.theme]);
  useE(()=>{const tm=d.timer;if(tm?.endAt&&Date.now()>=tm.endAt){const next=finish(d,true,Date.now());set(next);if(d.cfg.sound)beep();
    const msg=T(d.mode==='focus'?'Pomodoro completado. Toca descansar.':'Descanso terminado. Volvemos.');setToast(msg);
-   if(d.cfg.notify)try{new Notification('FocusFlow',{body:msg})}catch{}}
-  document.title=tm?Math.ceil(left(tm,Date.now())/60000)+' min · FocusFlow':'FocusFlow'},[now,d]);
+   if(d.cfg.notify)try{new Notification('MyFocusly',{body:msg})}catch{}}
+  document.title=tm?Math.ceil(left(tm,Date.now())/60000)+' min · MyFocusly':'MyFocusly'},[now,d]);
  lang=d.cfg.lang;
  useE(()=>{const e=document.documentElement,a=d.cfg.accent;e.lang=d.cfg.lang;
   if(!a){e.style.removeProperty('--ac');e.style.removeProperty('--on');return}
@@ -181,15 +198,15 @@ function App(){
   set(x=>{const tm=x.timer;if(!tm){const total=x.cfg[LEN[x.mode]]*60000;return {...x,timer:{start:t,total,left:total,endAt:t+total}}}
    return {...x,timer:tm.endAt?{...tm,endAt:null,left:left(tm,t)}:{...tm,endAt:t+tm.left}}})};
  const timer=html`<${Timer} d=${d} set=${set} now=${now} start=${start}/>`;
- return html`<nav><b>◔ FocusFlow</b>${PAGES.map(x=>html`<button key=${x} className=${page===x?'on':''} onClick=${()=>setPage(x)}>${T(x)}</button>`)}<button onClick=${()=>set(x=>({...x,cfg:{...x.cfg,theme:x.cfg.theme==='dark'?'light':'dark'}}))}>${T(d.cfg.theme==='dark'?'Modo claro':'Modo oscuro')}</button></nav>
- <main><h1>${T(page)}</h1>${fail&&html`<div className="c" role="alert">${T('No se pueden guardar los datos en este navegador. Abre la app fuera de la vista previa o del modo privado.')}</div>`}
- ${page==='Dashboard'&&html`<p className="mu">${T(QUOTES[new Date(now).getDate()%5])}</p><div className="g"><${Stat} l="Pomodoros hoy" v=${today.length}/><${Stat} l="Minutos hoy" v=${min}/><${Stat} l="Racha actual" v=${'🔥 '+st.cur}/><${Stat} l="Mejor racha" v=${st.best}/><${Stat} l="Horas acumuladas" v=${(sum(ok)/3600).toFixed(1)}/></div>
-  <div className="g w"><${Goal} l="Pomodoros de hoy" v=${today.length} max=${d.cfg.goal}/><${Goal} l="Semana" v=${week.length} max=${d.cfg.goalWeek}/></div>${timer}`}
+ return html`<nav>${PAGES.map((x,i)=>html`<button key=${x} aria-label=${T(x)} title=${T(x)} className=${page===x?'on':''} onClick=${()=>setPage(x)}><${Icon} i=${i}/><span>${T(x)}</span></button>`)}<button aria-label=${T(d.cfg.theme==='dark'?'Modo claro':'Modo oscuro')} onClick=${()=>set(x=>({...x,cfg:{...x.cfg,theme:x.cfg.theme==='dark'?'light':'dark'}}))}><${Icon} i=${6}/><span>${T(d.cfg.theme==='dark'?'Modo claro':'Modo oscuro')}</span></button></nav>
+ <main><h1>${T(page)}</h1><div className="view" key=${page}>${fail&&html`<div className="c" role="alert">${T('No se pueden guardar los datos en este navegador. Abre la app fuera de la vista previa o del modo privado.')}</div>`}
+ ${page==='Dashboard'&&html`<p className="mu">${T(QUOTES[new Date(now).getDate()%5])}</p>${timer}<div className="g"><${Stat} l="Pomodoros hoy" v=${today.length}/><${Stat} l="Minutos hoy" v=${min}/><${Stat} l="Racha actual" v=${'🔥 '+st.cur}/><${Stat} l="Mejor racha" v=${st.best}/><${Stat} l="Horas acumuladas" v=${(sum(ok)/3600).toFixed(1)}/></div>
+  <div className="g w"><${Goal} l="Pomodoros de hoy" v=${today.length} max=${d.cfg.goal}/><${Goal} l="Semana" v=${week.length} max=${d.cfg.goalWeek}/></div>`}
  ${page==='Temporizador'&&html`${timer}<p className="mu">${T('Pomodoros completados hoy:')} ${today.length}</p>`}
  ${page==='Historial'&&html`<${History} d=${d} set=${set} now=${now}/>`}
  ${page==='Estadísticas'&&html`<${Stats} d=${d} st=${st} now=${now}/>`}
  ${page==='Tareas'&&html`<${Tasks} d=${d} set=${set}/>`}
- ${page==='Configuración'&&html`<${Settings} d=${d} set=${set}/>`}</main>
+ ${page==='Configuración'&&html`<${Settings} d=${d} set=${set}/>`}</div></main>
  ${toast&&html`<div className="toast" role="status">${toast}</div>`}`;
 }
 ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
