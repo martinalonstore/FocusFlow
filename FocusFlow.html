@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FocusFlow</title>
+<meta name="description" content="Temporizador Pomodoro con historial, rachas, tareas y estadísticas.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='none' stroke='%236a4cf5' stroke-width='5'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f6fb;--card:#fff;--tx:#14121f;--mu:#69667c;--ln:#e4e2ef;--ac:#6a4cf5}
+[data-theme=dark]{--bg:#0c0b14;--card:#16141f;--tx:#f2f1f8;--mu:#9996ad;--ln:#2a2739;--ac:#9a82ff;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.6 Sora,system-ui,sans-serif}
+nav{position:fixed;inset:0 auto 0 0;width:200px;padding:24px 12px;border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:4px;background:var(--card);z-index:2}
+nav b{font-size:20px;padding:0 12px 20px}nav button{text-align:left;border:0;background:none}
+main{margin-left:200px;padding:28px;max-width:1100px}h1{font-weight:300;font-size:30px;margin:0 0 20px}h2{font-size:15px;margin:0 0 12px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button.on{background:var(--ac);border-color:var(--ac);color:#fff}:focus-visible{outline:2px solid var(--ac)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.w{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:16px;margin-bottom:12px;min-width:0}.g .c{margin:0}
+.n{font-size:28px;font-weight:300}.mu{color:var(--mu)}.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin:12px 0}
+.dial{width:min(340px,80vw);display:block;margin:auto}.dial text{fill:var(--tx);font-weight:300}
+.bar{height:8px;background:var(--ln);border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);transition:width .5s}
+.ch{display:flex;align-items:flex-end;gap:3px;height:120px}.ch div{flex:1;background:var(--ac);border-radius:4px 4px 0 0;min-height:2px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal span{padding:6px 0;border-radius:8px}.cal .on{background:var(--ac);color:#fff}
+.row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--ln);padding:9px 0;align-items:center}
+.toast{position:fixed;right:16px;bottom:80px;background:var(--ac);color:#fff;padding:16px 22px;border-radius:14px;animation:pop .5s;z-index:3}@keyframes pop{from{transform:scale(.6);opacity:0}}
+@media(max-width:760px){nav{inset:auto 0 0;width:auto;flex-direction:row;overflow-x:auto;padding:8px;border-top:1px solid var(--ln)}nav b{display:none}nav button{font-size:12px}main{margin:0;padding:16px 16px 90px}}
+@media(prefers-reduced-motion){*{animation:none!important;transition:none!important}}
+</style></head><body><div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState:useS,useEffect:useE,useRef}=React;
+const raw=htm.bind(React.createElement);
+const html=(...a)=>{const r=raw(...a);return Array.isArray(r)?React.createElement(React.Fragment,null,...r):r};
+
+/* ── Almacenamiento (sustituir por un adaptador de Supabase) ── */
+const KEY='focusflow:v1';
+const store={
+ load(){let t=null;try{t=localStorage.getItem(KEY);return JSON.parse(t)}catch{try{t&&localStorage.setItem(KEY+':backup',t)}catch{}return null}},
+ save(d){try{localStorage.setItem(KEY,JSON.stringify(d));return true}catch{return false}}
+};
+const INIT={sessions:[],tasks:[],cycle:0,mode:'focus',timer:null,taskId:'',
+ cfg:{focus:25,short:5,long:15,goal:8,goalMin:200,goalWeek:40,sound:true,notify:false,theme:'dark'}};
+
+/* ── Fechas y estadísticas (hora local) ── */
+const p=n=>String(n).padStart(2,'0');
+const day=t=>{const d=new Date(t);return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+const add=(t,n)=>{const d=new Date(t);d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return d.getTime()};
+const monday=t=>add(t,-((new Date(t).getDay()+6)%7));
+const hm=t=>new Date(t).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+const sum=a=>a.reduce((s,x)=>s+x.secs,0);
+const done=a=>a.filter(s=>s.ok);
+function streaks(ss,now){
+ const days=new Set(done(ss).map(s=>day(s.end)));
+ let cur=0,best=0,run=0,prev=null;
+ for(const k of [...days].sort()){run=prev&&day(add(prev+'T12:00',1))===k?run+1:1;best=Math.max(best,run);prev=k}
+ let t=days.has(day(now))?now:add(now,-1);
+ while(days.has(day(t))){cur++;t=add(t,-1)}
+ return {cur,best,days};
+}
+const LEN={focus:'focus',short:'short',long:'long'},NAME={focus:'Concentración',short:'Descanso corto',long:'Descanso largo'};
+
+/* ── Temporizador ── */
+const left=(tm,now)=>tm.endAt?Math.max(0,tm.endAt-now):tm.left;
+/* Cierra la sesión actual. ok=true: completada; false: interrumpida */
+function finish(d,ok,now){
+ const tm=d.timer;if(!tm)return d;
+ const end=ok&&tm.endAt?tm.endAt:now, secs=ok?tm.total/1000:Math.round((tm.total-left(tm,now))/1000);
+ let {sessions,cycle}=d,mode='focus';
+ if(d.mode==='focus'){
+  if(secs>0&&!sessions.some(s=>s.id===tm.start))sessions=[...sessions,{id:tm.start,start:tm.start,end,secs,ok,taskId:d.taskId,
+   task:d.tasks.find(t=>t.id===d.taskId)?.title||'Sin tarea',num:done(sessions).filter(s=>day(s.end)===day(end)).length+1}];
+  if(ok){cycle++;mode=cycle%4?'short':'long'}
+ }
+ return {...d,sessions,cycle,mode,timer:null};
+}
+let audio;
+function beep(){try{audio=audio||new AudioContext();audio.resume();[0,.25,.5].forEach((w,i)=>{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+w;o.frequency.value=[523,659,784][i];g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.4)})}catch{}}
+
+addEventListener('pointerdown',()=>{try{audio=audio||new AudioContext();audio.resume()}catch{}},{once:true});
+
+/* ── Componentes ── */
+const Stat=({l,v})=>html`<div className="c"><div className="mu">${l}</div><div className="n">${v}</div></div>`;
+const Goal=({l,v,max})=>html`<div className="c"><div className="row"><span>${l}</span><span className="mu">${v} / ${max}</span></div><div className="bar"><i style=${{width:Math.min(100,v/max*100)+'%'}}/></div><small className="mu">${v>=max?'Objetivo cumplido':'Faltan '+(max-v)+' ('+Math.round(v/max*100)+' % hecho)'}</small></div>`;
+const Chart=({title,data})=>{const m=Math.max(...data.map(x=>x[1]),1);return html`<div className="c"><h2>${title}</h2><div className="ch">${data.map(([l,v],i)=>html`<div key=${i} title=${l+': '+v} style=${{height:v/m*100+'%'}}/>`)}</div><div className="row mu"><small>${data[0][0]}</small><small>máx. ${m}</small><small>${data.at(-1)[0]}</small></div></div>`};
+
+function Timer({d,set,now,start}){
+ const tm=d.timer,total=tm?tm.total:d.cfg[LEN[d.mode]]*60000,ms=tm?left(tm,now):total,s=Math.ceil(ms/1000);
+ const change=mode=>set(x=>({...finish(x,false,Date.now()),mode}));
+ return html`<div className="c">
+ <div className="r">${Object.keys(NAME).map(m=>html`<button key=${m} className=${d.mode===m?'on':''} onClick=${()=>m!==d.mode&&change(m)}>${NAME[m]}</button>`)}</div>
+ <svg className="dial" viewBox="0 0 200 200" role="timer"><circle cx="100" cy="100" r="90" fill="none" stroke="var(--ln)" strokeWidth="5"/>
+ <circle cx="100" cy="100" r="90" fill="none" stroke="var(--ac)" strokeWidth="5" strokeLinecap="round" pathLength="100" strokeDasharray="100" strokeDashoffset=${100*ms/total} transform="rotate(-90 100 100)"/>
+ <text x="100" y="112" textAnchor="middle" fontSize="42">${p(Math.floor(s/60))+':'+p(s%60)}</text></svg>
+ <div className="r">${[0,1,2,3].map(i=>html`<span key=${i} style=${{color:i<d.cycle%4?'var(--ac)':'var(--ln)'}}>●</span>`)}</div>
+ <div className="r"><select aria-label="Tarea" disabled=${!!tm} value=${d.taskId} onChange=${e=>set(x=>({...x,taskId:e.target.value}))}><option value="">Sin tarea</option>${d.tasks.filter(t=>!t.done).map(t=>html`<option key=${t.id} value=${t.id}>${t.title}</option>`)}</select></div>
+ <div className="r"><button className="on" onClick=${start}>${!tm?'Iniciar':tm.endAt?'Pausar':'Reanudar'}</button><button disabled=${!tm} onClick=${()=>change(d.mode)}>Reiniciar</button></div></div>`;
+}
+
+function History({d,set,now}){
+ const [f,setF]=useS('week'),[date,setDate]=useS(day(now));
+ const list=d.sessions.filter(s=>{const k=day(s.end);return f==='all'||(f==='day'?k===date:f==='month'?k.slice(0,7)===date.slice(0,7):day(monday(k+'T12:00'))===day(monday(date+'T12:00')))}).sort((a,b)=>b.end-a.end);
+ const csv=()=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[['Fecha','Inicio','Fin','Minutos','Pomodoro','Tarea','Estado'],...list.map(s=>[day(s.end),hm(s.start),hm(s.end),(s.secs/60).toFixed(1),s.num,s.task,s.ok?'completada':'interrumpida'])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='focusflow.csv';a.click()};
+ return html`<div className="r">${[['day','Día'],['week','Semana'],['month','Mes'],['all','Todo']].map(([k,l])=>html`<button key=${k} className=${f===k?'on':''} onClick=${()=>setF(k)}>${l}</button>`)}<input type="date" value=${date} onChange=${e=>e.target.value&&setDate(e.target.value)}/><button disabled=${!list.length} onClick=${csv}>Exportar CSV</button></div>
+ ${!list.length&&html`<div className="c mu">No hay sesiones en este periodo. Inicia un Pomodoro para registrar la primera.</div>`}
+ ${[...new Set(list.map(s=>day(s.end)))].map(k=>html`<div className="c" key=${k}><h2>${new Date(k+'T12:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h2>${list.filter(s=>day(s.end)===k).map(s=>html`<div className="row" key=${s.id}><span>#${s.num} ${s.task}<br/><small className="mu">${hm(s.start)} a ${hm(s.end)}, ${Math.round(s.secs/60*10)/10} min, ${s.ok?'completada':'interrumpida'}</small></span><button aria-label="Borrar" onClick=${()=>confirm('¿Borrar esta sesión?')&&set(x=>({...x,sessions:x.sessions.filter(y=>y.id!==s.id)}))}>×</button></div>`)}</div>`)}`;
+}
+
+function Tasks({d,set}){
+ const [t,setT]=useS(''),[n,setN]=useS('');
+ const upd=(id,o)=>set(x=>({...x,tasks:x.tasks.map(k=>k.id===id?{...k,...o}:k)}));
+ const create=()=>{if(!t.trim())return;set(x=>({...x,tasks:[...x.tasks,{id:String(Date.now()),title:t.trim(),desc:n,done:false}]}));setT('');setN('')};
+ return html`<div className="r"><input placeholder="Título" value=${t} onChange=${e=>setT(e.target.value)} onKeyDown=${e=>e.key==='Enter'&&create()}/><input placeholder="Descripción (opcional)" value=${n} onChange=${e=>setN(e.target.value)}/><button className="on" onClick=${create}>Añadir tarea</button></div>
+ <div className="c">${!d.tasks.length&&html`<span className="mu">Añade tu primera tarea y asóciala a un Pomodoro.</span>`}${d.tasks.map(k=>{const s=d.sessions.filter(s=>s.taskId===k.id);return html`<div className="row" key=${k.id}><input type="checkbox" aria-label="Completada" checked=${k.done} onChange=${()=>upd(k.id,{done:!k.done})}/><span style=${{flex:1,textDecoration:k.done?'line-through':''}}>${k.title}<br/><small className="mu">${k.desc} ${Math.round(sum(s)/60)} min dedicados, ${done(s).length} Pomodoros</small></span>${!k.done&&html`<button disabled=${!!d.timer} onClick=${()=>set(x=>({...x,taskId:k.id}))} className=${d.taskId===k.id?'on':''}>${d.taskId===k.id?'Elegida':'Elegir'}</button>`}</div>`})}</div>`;
+}
+
+function Stats({d,st,now}){
+ const ok=done(d.sessions),on=k=>ok.filter(s=>day(s.end)===k);
+ const series=(from,n)=>Array.from({length:n},(_,i)=>{const t=add(from,i);return [day(t).slice(5),on(day(t)).length]});
+ const wd=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map((l,i)=>[l,+(sum(ok.filter(s=>(new Date(s.end).getDay()+6)%7===i))/3600).toFixed(2)]);
+ const [off,setOff]=useS(0),m=new Date(now);m.setDate(1);m.setMonth(m.getMonth()+off);
+ const n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate();
+ return html`<div className="g"><${Stat} l="Racha actual" v=${st.cur+' días'}/><${Stat} l="Mejor racha" v=${st.best+' días'}/><${Stat} l="Días activos" v=${st.days.size}/><${Stat} l="Pomodoros totales" v=${ok.length}/><${Stat} l="Horas totales" v=${(sum(ok)/3600).toFixed(1)}/></div>
+ <div className="g w"><${Chart} title="Esta semana (Pomodoros)" data=${series(monday(now),7)}/><${Chart} title="Últimos 30 días" data=${series(add(now,-29),30)}/><${Chart} title="Horas por día de la semana" data=${wd}/>
+ <div className="c"><div className="row"><button onClick=${()=>setOff(off-1)}>‹</button><h2>${m.toLocaleDateString('es',{month:'long',year:'numeric'})}</h2><button onClick=${()=>setOff(off+1)}>›</button></div><div className="cal">${['L','M','X','J','V','S','D'].map(x=>html`<small key=${x}>${x}</small>`)}${Array.from({length:(m.getDay()+6)%7},(_,i)=>html`<i key=${'e'+i}/>`)}${Array.from({length:n},(_,i)=>html`<span key=${i} className=${st.days.has(day(new Date(m.getFullYear(),m.getMonth(),i+1)))?'on':''}>${i+1}</span>`)}</div></div></div>
+ <h2>Logros por racha</h2><div className="g">${[[1,'Primer paso'],[3,'En marcha'],[7,'Semana perfecta'],[14,'Constancia'],[30,'Mes imparable'],[100,'Leyenda']].map(([g,l])=>html`<div key=${g} className="c" style=${{opacity:st.best>=g?1:.4}}><div className="n">${st.best>=g?'🏆':'🔒'}</div>${l}<div className="mu">Racha de ${g} ${g>1?'días':'día'}</div></div>`)}</div>`;
+}
+
+function Settings({d,set}){
+ const c=d.cfg,put=o=>set(x=>({...x,cfg:{...x.cfg,...o}}));
+ const notify=async v=>{if(v){if(!window.Notification)return alert('Este navegador no admite notificaciones.');if(await Notification.requestPermission()!=='granted')return alert('Permiso no concedido. Actívalo en los ajustes del navegador.')}put({notify:v})};
+ return html`<div className="c">${[['focus','Concentración (min)'],['short','Descanso corto (min)'],['long','Descanso largo (min)'],['goal','Pomodoros diarios'],['goalMin','Minutos diarios'],['goalWeek','Pomodoros semanales']].map(([k,l])=>html`<label className="row" key=${k}>${l}<input type="number" min="1" max="999" defaultValue=${c[k]} onChange=${e=>{const v=Math.floor(+e.target.value);if(v>=1&&v<=999)put({[k]:v})}}/></label>`)}
+ <label className="row">Sonido al terminar<input type="checkbox" checked=${c.sound} onChange=${e=>put({sound:e.target.checked})}/></label>
+ <label className="row">Notificaciones<input type="checkbox" checked=${c.notify} onChange=${e=>notify(e.target.checked)}/></label>
+ <div className="row">Probar sonido<button onClick=${beep}>Reproducir</button></div></div>`;
+}
+
+const PAGES=['Dashboard','Temporizador','Historial','Estadísticas','Tareas','Configuración'];
+const QUOTES=['Un bloque cada vez.','Empezar es la parte difícil. Ya casi está.','La constancia gana a la intensidad.','Hoy también cuenta.','Protege tu atención.'];
+function App(){
+ const [d,set]=useS(()=>{const s=store.load();return s?{...INIT,...s,cfg:{...INIT.cfg,...s.cfg}}:INIT});
+ const [page,setPage]=useS('Dashboard'),[now,setNow]=useS(Date.now()),[toast,setToast]=useS(''),[fail,setFail]=useS(false);
+ useE(()=>{let w,i;const tick=()=>setNow(Date.now());try{w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)'])));w.onmessage=tick}catch{i=setInterval(tick,500)}
+  const sync=e=>{if(e.key===KEY){const s=store.load();s&&set(s)}};addEventListener('storage',sync);return()=>{w?.terminate();clearInterval(i);removeEventListener('storage',sync)}},[]);
+ useE(()=>{setFail(!store.save(d))},[d]);
+ useE(()=>{document.documentElement.dataset.theme=d.cfg.theme},[d.cfg.theme]);
+ useE(()=>{const tm=d.timer;if(tm?.endAt&&Date.now()>=tm.endAt){const next=finish(d,true,Date.now());set(next);if(d.cfg.sound)beep();
+   const msg=d.mode==='focus'?'Pomodoro completado. Toca descansar.':'Descanso terminado. Volvemos.';setToast(msg);
+   if(d.cfg.notify)try{new Notification('FocusFlow',{body:msg})}catch{}}
+  document.title=tm?Math.ceil(left(tm,Date.now())/60000)+' min · FocusFlow':'FocusFlow'},[now,d]);
+ const st=streaks(d.sessions,now),ok=done(d.sessions),today=ok.filter(s=>day(s.end)===day(now)),week=ok.filter(s=>day(monday(s.end))===day(monday(now)));
+ const min=Math.round(sum(today)/60),met=today.length>=d.cfg.goal,was=useRef(met);
+ useE(()=>{if(met&&!was.current)setToast('🎉 ¡Objetivo diario cumplido! Gran trabajo.');was.current=met},[met]);
+ useE(()=>{if(toast){const t=setTimeout(()=>setToast(''),6000);return()=>clearTimeout(t)}},[toast]);
+ const start=()=>{if(d.cfg.sound)try{audio=audio||new AudioContext();audio.resume()}catch{}
+  set(x=>{const t=Date.now(),tm=x.timer;if(!tm){const total=x.cfg[LEN[x.mode]]*60000;return {...x,timer:{start:t,total,left:total,endAt:t+total}}}
+   return {...x,timer:tm.endAt?{...tm,endAt:null,left:left(tm,t)}:{...tm,endAt:t+tm.left}}})};
+ const timer=html`<${Timer} d=${d} set=${set} now=${now} start=${start}/>`;
+ return html`<nav><b>◔ FocusFlow</b>${PAGES.map(x=>html`<button key=${x} className=${page===x?'on':''} onClick=${()=>setPage(x)}>${x}</button>`)}<button onClick=${()=>set(x=>({...x,cfg:{...x.cfg,theme:x.cfg.theme==='dark'?'light':'dark'}}))}>${d.cfg.theme==='dark'?'Modo claro':'Modo oscuro'}</button></nav>
+ <main><h1>${page}</h1>${fail&&html`<div className="c" role="alert">No se pueden guardar los datos en este navegador. Abre la app fuera de la vista previa o del modo privado.</div>`}
+ ${page==='Dashboard'&&html`<p className="mu">${QUOTES[new Date(now).getDate()%5]}</p><div className="g"><${Stat} l="Pomodoros hoy" v=${today.length}/><${Stat} l="Minutos hoy" v=${min}/><${Stat} l="Racha actual" v=${'🔥 '+st.cur}/><${Stat} l="Mejor racha" v=${st.best}/><${Stat} l="Horas acumuladas" v=${(sum(ok)/3600).toFixed(1)}/></div>
+  <div className="g w"><${Goal} l="Pomodoros de hoy" v=${today.length} max=${d.cfg.goal}/><${Goal} l="Minutos de hoy" v=${min} max=${d.cfg.goalMin}/><${Goal} l="Semana" v=${week.length} max=${d.cfg.goalWeek}/></div>${timer}`}
+ ${page==='Temporizador'&&html`${timer}<p className="mu">Pomodoros completados hoy: ${today.length}</p>`}
+ ${page==='Historial'&&html`<${History} d=${d} set=${set} now=${now}/>`}
+ ${page==='Estadísticas'&&html`<${Stats} d=${d} st=${st} now=${now}/>`}
+ ${page==='Tareas'&&html`<${Tasks} d=${d} set=${set}/>`}
+ ${page==='Configuración'&&html`<${Settings} d=${d} set=${set}/>`}</main>
+ ${toast&&html`<div className="toast" role="status">${toast}</div>`}`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script></body></html>
